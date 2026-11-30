@@ -19,6 +19,7 @@ module.exports = {
           { name: 'Member', value: 'member' },
           { name: 'Message', value: 'message' },
           { name: 'Server', value: 'server' },
+          { name: 'Invite', value: 'invite' },
           { name: 'All', value: 'all' }
         ))
       .addChannelOption(opt => opt.setName('channel').setDescription('Channel for logs').setRequired(true)))
@@ -31,6 +32,7 @@ module.exports = {
           { name: 'Member', value: 'member' },
           { name: 'Message', value: 'message' },
           { name: 'Server', value: 'server' },
+          { name: 'Invite', value: 'invite' },
           { name: 'All', value: 'all' }
         ))
       .addIntegerOption(opt => opt.setName('limit').setDescription('Number of logs').setMinValue(1).setMaxValue(25)))
@@ -44,7 +46,7 @@ module.exports = {
       const type = args[1];
       const channel = message.mentions.channels.first();
       if (!type || !channel) {
-        return message.reply({ embeds: [errorEmbed('Invalid Usage', '`!logs setup <mod|member|message|server|all> <#channel>`')] });
+        return message.reply({ embeds: [errorEmbed('Invalid Usage', '`!logs setup <mod|member|message|server|invite|all> <#channel>`')] });
       }
       const update = {};
       if (type === 'all') {
@@ -52,6 +54,7 @@ module.exports = {
         update['logging.memberLogChannelId'] = channel.id;
         update['logging.messageLogChannelId'] = channel.id;
         update['logging.serverLogChannelId'] = channel.id;
+        update['logging.inviteLogChannelId'] = channel.id;
       } else {
         update[`logging.${type}LogChannelId`] = channel.id;
       }
@@ -65,7 +68,8 @@ module.exports = {
         `**Mod:** ${config.logging.modLogChannelId ? `<#${config.logging.modLogChannelId}>` : 'Not set'}\n` +
         `**Member:** ${config.logging.memberLogChannelId ? `<#${config.logging.memberLogChannelId}>` : 'Not set'}\n` +
         `**Message:** ${config.logging.messageLogChannelId ? `<#${config.logging.messageLogChannelId}>` : 'Not set'}\n` +
-        `**Server:** ${config.logging.serverLogChannelId ? `<#${config.logging.serverLogChannelId}>` : 'Not set'}`
+        `**Server:** ${config.logging.serverLogChannelId ? `<#${config.logging.serverLogChannelId}>` : 'Not set'}\n` +
+        `**Invite:** ${config.logging.inviteLogChannelId ? `<#${config.logging.inviteLogChannelId}>` : 'Not set'}`
       )] });
     }
 
@@ -94,6 +98,7 @@ module.exports = {
         update['logging.memberLogChannelId'] = channel.id;
         update['logging.messageLogChannelId'] = channel.id;
         update['logging.serverLogChannelId'] = channel.id;
+        update['logging.inviteLogChannelId'] = channel.id;
       } else {
         update[`logging.${type}LogChannelId`] = channel.id;
       }

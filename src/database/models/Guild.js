@@ -12,6 +12,7 @@ const guildSchema = new mongoose.Schema({
     memberLogChannelId: { type: String, default: '' },
     messageLogChannelId: { type: String, default: '' },
     serverLogChannelId: { type: String, default: '' },
+    inviteLogChannelId: { type: String, default: '' },
   },
 
   // Welcome / Goodbye

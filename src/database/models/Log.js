@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const logSchema = new mongoose.Schema({
   guildId: { type: String, required: true },
-  type: { type: String, enum: ['mod', 'member', 'message', 'server', 'system'], required: true },
+  type: { type: String, enum: ['mod', 'member', 'message', 'server', 'invite', 'system'], required: true },
   action: { type: String, required: true },
   actorId: { type: String, default: '' },
   targetId: { type: String, default: '' },

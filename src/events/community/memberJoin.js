@@ -1,11 +1,39 @@
 const { getGuildConfig } = require('../../database/utils/GuildConfig');
 const welcomeMessage = require('../../utils/welcomeMessage');
+const { EmbedBuilder } = require('discord.js');
+const Log = require('../../database/models/Log');
+const { findUsedInvite } = require('../../utils/inviteTracker');
 
 module.exports = {
   name: 'guildMemberAdd',
   once: false,
   async execute(member, client) {
     const config = await getGuildConfig(member.guild.id);
+
+    if (config.logging.inviteLogChannelId) {
+      try {
+        const invite = await findUsedInvite(member.guild);
+        if (invite) {
+          const logChannel = member.guild.channels.cache.get(config.logging.inviteLogChannelId);
+          if (logChannel) {
+            const inviter = invite.inviter ? `${invite.inviter.tag} (${invite.inviter.id})` : 'Unknown';
+            const embed = new EmbedBuilder()
+              .setColor('#5865F2')
+              .setTitle('Member Joined via Invite')
+              .setDescription(`**${member.user.tag}** joined using invite **${invite.code}**.`)
+              .addFields(
+                { name: 'Inviter', value: inviter, inline: true },
+                { name: 'Uses', value: `${invite.uses || 0}`, inline: true }
+              )
+              .setTimestamp();
+            await logChannel.send({ embeds: [embed] });
+          }
+          await Log.addLog(member.guild.id, 'invite', 'use', invite.inviter?.id || '', member.id, `Invite ${invite.code} used; inviter ${invite.inviter?.tag || 'unknown'}`);
+        }
+      } catch (error) {
+        console.warn(`Could not identify invite used in ${member.guild.name}: ${error.message}`);
+      }
+    }
 
     // Auto Roles
     if (config.autoRoles && config.autoRoles.length > 0) {
