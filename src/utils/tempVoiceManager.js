@@ -747,7 +747,9 @@ async function handleVoiceCommand(interaction) {
 }
 
 async function handleMessage(message) {
-  const content = message.content.trim();
+  let content = String(message.content || '').trim();
+  const mention = new RegExp(`^<@!?${message.client.user.id}>\\s*`);
+  content = content.replace(mention, '');
   const prefixes = [...new Set(['.v', String(botConfig.prefix || '!') + 'v'])];
   const usedPrefix = prefixes.find(prefix => content.toLowerCase() === prefix.toLowerCase() ||
     content.toLowerCase().startsWith(prefix.toLowerCase() + ' '));

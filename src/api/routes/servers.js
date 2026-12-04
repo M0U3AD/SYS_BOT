@@ -3,6 +3,7 @@ const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
 const store = require('../data/store');
 const { getGuildConfig, updateGuildConfig } = require('../../database/utils/GuildConfig');
+const { syncDiscordAutoMod } = require('../../utils/discordAutoMod');
 
 function canManageGuild(req, guildId) {
   if (req.session.admin) return true;
@@ -125,8 +126,8 @@ module.exports = function (client) {
         updates['moderation.automod.maxMentions'] = maxMentions;
       }
       if (automod.badWords !== undefined) {
-        if (!Array.isArray(automod.badWords) || automod.badWords.length > 100 || automod.badWords.some(word => typeof word !== 'string' || word.length > 64)) {
-          return res.status(400).json({ error: 'Blocked words must be a list of up to 100 words (64 characters each)' });
+        if (!Array.isArray(automod.badWords) || automod.badWords.length > 100 || automod.badWords.some(word => typeof word !== 'string' || word.length > 58)) {
+          return res.status(400).json({ error: 'Blocked words must be a list of up to 100 words (58 characters each)' });
         }
         updates['moderation.automod.badWords'] = automod.badWords.map(word => word.trim().toLowerCase()).filter(Boolean);
       }
@@ -142,6 +143,14 @@ module.exports = function (client) {
 
     try {
       const config = await updateGuildConfig(guild.id, updates);
+      if (Object.keys(updates).some(key => key.startsWith('moderation.automod.'))) {
+        try {
+          await syncDiscordAutoMod(guild, config.moderation.automod);
+        } catch (error) {
+          console.error(`Could not sync AutoMod rules for ${guild.name}:`, error);
+          return res.status(400).json({ error: 'Settings were saved, but Discord AutoMod could not be updated. Give the bot Manage Server permission, then restart it.' });
+        }
+      }
       store.addLog('Settings Updated', `Welcome/automod settings updated for ${guild.name}`, 'system');
       res.json({ settings: { welcome: config.welcome, automod: config.moderation.automod } });
     } catch (error) {

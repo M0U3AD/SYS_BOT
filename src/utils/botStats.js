@@ -1,5 +1,6 @@
 const store = require('../api/data/store');
 const { getGuildConfig } = require('../database/utils/GuildConfig');
+const { parseLegacyCommand } = require('./legacyCommandParser');
 
 function setupCommandTracking(client) {
   client.on('messageCreate', (message) => {
@@ -7,9 +8,10 @@ function setupCommandTracking(client) {
     if (!message.guild) return;
 
     const config = require('../../config.json');
-    if (!message.content.startsWith(config.prefix)) return;
+    const input = parseLegacyCommand(message, config.prefix);
+    if (!input) return;
 
-    const args = message.content.slice(config.prefix.length).trim().split(/ +/);
+    const args = input.split(/ +/);
     const commandName = args.shift().toLowerCase();
 
     if (client.commands.has(commandName)) {

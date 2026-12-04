@@ -3,6 +3,18 @@ const { successEmbed, errorEmbed, infoEmbed, modEmbed, COLORS } = require('../..
 const emojis = require('../../utils/emojis');
 const { getGuildConfig, updateGuildConfig } = require('../../database/utils/GuildConfig');
 const { getT } = require('../../i18n');
+const { syncDiscordAutoMod } = require('../../utils/discordAutoMod');
+
+async function saveAutoModConfig(guild, updates) {
+  const config = await getGuildConfig(guild.id);
+  const settings = { ...config.moderation.automod };
+  const prefix = 'moderation.automod.';
+  for (const [key, value] of Object.entries(updates)) {
+    if (key.startsWith(prefix)) settings[key.slice(prefix.length)] = value;
+  }
+  await syncDiscordAutoMod(guild, settings);
+  return updateGuildConfig(guild.id, updates);
+}
 
 module.exports = {
   name: 'automod',
@@ -40,12 +52,12 @@ module.exports = {
     }
 
     if (args[0] === 'enable') {
-      await updateGuildConfig(message.guild.id, { 'moderation.automod.enabled': true });
-      return message.reply({ embeds: [successEmbed('AutoMod Enabled', emojis.shield + ' ' + t('MOD_AUTOMOD_ENABLED') + '\nUse `!automod config` to configure rules.')] });
+      await saveAutoModConfig(message.guild, { 'moderation.automod.enabled': true });
+      return message.reply({ embeds: [successEmbed('AutoMod Enabled', emojis.shield + ' ' + t('MOD_AUTOMOD_ENABLED') + '\nUse `/automod config` to configure rules.')] });
     }
 
     if (args[0] === 'disable') {
-      await updateGuildConfig(message.guild.id, { 'moderation.automod.enabled': false });
+      await saveAutoModConfig(message.guild, { 'moderation.automod.enabled': false });
       return message.reply({ embeds: [infoEmbed('AutoMod Disabled', emojis.shield + ' ' + t('MOD_AUTOMOD_DISABLED'))] });
     }
 
@@ -74,7 +86,7 @@ module.exports = {
         return message.reply({ embeds: [errorEmbed('Invalid Usage', '`!automod scam on|off` or `!automod nudity on|off`')] });
       }
       const setting = args[0] === 'scam' ? 'antiScam' : 'antiNudity';
-      await updateGuildConfig(message.guild.id, { ['moderation.automod.' + setting]: enabled });
+      await saveAutoModConfig(message.guild, { ['moderation.automod.' + setting]: enabled });
       return message.reply({ embeds: [successEmbed('AutoMod Updated', args[0] + ' filter ' + (enabled ? 'enabled.' : 'disabled.'))] });
     }
 
@@ -83,6 +95,9 @@ module.exports = {
       const word = args[2] ? args[2].toLowerCase() : null;
       if (!action || !word) {
         return message.reply({ embeds: [errorEmbed('Invalid Usage', t('MOD_AUTOMOD_INVALID_USAGE'))] });
+      }
+      if (word.length > 58) {
+        return message.reply({ embeds: [errorEmbed('Invalid Word', 'AutoMod words must be 58 characters or fewer.')] });
       }
 
       const config = await getGuildConfig(message.guild.id);
@@ -95,7 +110,7 @@ module.exports = {
         words = words.filter(function(w) { return w !== word; });
       }
 
-      await updateGuildConfig(message.guild.id, { 'moderation.automod.badWords': words });
+      await saveAutoModConfig(message.guild, { 'moderation.automod.badWords': words });
       return message.reply({ embeds: [successEmbed('Word Updated', emojis.check + ' ' + t('MOD_AUTOMOD_WORD_UPDATED', word, action === 'add' ? 'added to' : 'removed from'))] });
     }
 
@@ -107,12 +122,12 @@ module.exports = {
     const sub = interaction.options.getSubcommand();
 
     if (sub === 'enable') {
-      await updateGuildConfig(interaction.guild.id, { 'moderation.automod.enabled': true });
+      await saveAutoModConfig(interaction.guild, { 'moderation.automod.enabled': true });
       return interaction.reply({ embeds: [successEmbed('AutoMod Enabled', emojis.shield + ' ' + t('MOD_AUTOMOD_ENABLED'))] });
     }
 
     if (sub === 'disable') {
-      await updateGuildConfig(interaction.guild.id, { 'moderation.automod.enabled': false });
+      await saveAutoModConfig(interaction.guild, { 'moderation.automod.enabled': false });
       return interaction.reply({ embeds: [infoEmbed('AutoMod Disabled', emojis.shield + ' ' + t('MOD_AUTOMOD_DISABLED'))] });
     }
 
@@ -133,7 +148,13 @@ module.exports = {
       if (antiScam !== null) update['moderation.automod.antiScam'] = antiScam;
       if (antiNudity !== null) update['moderation.automod.antiNudity'] = antiNudity;
       if (maxMentions !== null) update['moderation.automod.maxMentions'] = maxMentions;
-      if (badWords) update['moderation.automod.badWords'] = badWords.split(',').map(function(w) { return w.trim().toLowerCase(); });
+      if (badWords) {
+        const words = badWords.split(',').map(function(w) { return w.trim().toLowerCase(); }).filter(Boolean);
+        if (words.length > 100 || words.some(word => word.length > 58)) {
+          return interaction.reply({ embeds: [errorEmbed('Invalid Words', 'Provide up to 100 words, each 58 characters or fewer.')], ephemeral: true });
+        }
+        update['moderation.automod.badWords'] = words;
+      }
       if (logChannel) update['moderation.automod.logChannelId'] = logChannel.id;
 
       if (Object.keys(update).length === 0) {
@@ -154,13 +175,16 @@ module.exports = {
         return interaction.reply({ embeds: [embed], ephemeral: true });
       }
 
-      await updateGuildConfig(interaction.guild.id, update);
+      await saveAutoModConfig(interaction.guild, update);
       return interaction.reply({ embeds: [successEmbed('AutoMod Updated', emojis.check + ' ' + t('MOD_AUTOMOD_UPDATED'))] });
     }
 
     if (sub === 'word') {
       const action = interaction.options.getString('action');
       const word = interaction.options.getString('word').toLowerCase();
+      if (word.length > 58) {
+        return interaction.reply({ embeds: [errorEmbed('Invalid Word', 'AutoMod words must be 58 characters or fewer.')], ephemeral: true });
+      }
       const config = await getGuildConfig(interaction.guild.id);
       let words = config.moderation.automod.badWords || [];
 
@@ -171,7 +195,7 @@ module.exports = {
         words = words.filter(function(w) { return w !== word; });
       }
 
-      await updateGuildConfig(interaction.guild.id, { 'moderation.automod.badWords': words });
+      await saveAutoModConfig(interaction.guild, { 'moderation.automod.badWords': words });
       return interaction.reply({ embeds: [successEmbed('Word Updated', emojis.check + ' ' + t('MOD_AUTOMOD_WORD_UPDATED', word, action === 'add' ? 'added' : 'removed'))] });
     }
   },

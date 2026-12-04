@@ -33,7 +33,7 @@ async function closeAllTickets(guild, moderatorId) {
     if (channel) {
       try {
         const messages = await channel.messages.fetch({ limit: 100 });
-        transcript = messages.reverse().map(message => '[' + new Date(message.createdTimestamp).toLocaleString() + '] ' + message.author.tag + ': ' + (message.content || '(no text)')).join('\n');
+        transcript = messages.reverse().map(message => '[' + new Date(message.createdTimestamp).toLocaleString() + '] ' + message.author.tag + ': ' + (message.content || '(content unavailable without Message Content Intent)')).join('\n');
       } catch (error) {
         console.error('Could not capture transcript for ticket ' + ticket.channelId + ':', error);
       }

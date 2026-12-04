@@ -15,7 +15,7 @@ module.exports = {
     const ch = message.guild.channels.cache.get(chId);
     if (!ch) return;
 
-    const content = message.content || '(no text content)';
+    const content = message.content || '(content unavailable; enable Message Content Intent to capture deleted text)';
     const truncated = content.length > 1024 ? content.substring(0, 1021) + '...' : content;
 
     const embed = new EmbedBuilder()

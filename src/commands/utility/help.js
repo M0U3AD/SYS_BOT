@@ -15,7 +15,7 @@ module.exports = {
         .setColor(config.embedColor)
         .setTitle(`Command: ${cmd.name}`)
         .setDescription(cmd.description || 'No description')
-        .addFields({ name: 'Usage', value: `\`${cmd.usage || cmd.name}\`` })
+        .addFields({ name: 'Usage', value: `<@${client.user.id}> \`${cmd.name}\` (or use its slash command)` })
         .setTimestamp();
       return message.reply({ embeds: [embed] });
     }
@@ -31,13 +31,13 @@ module.exports = {
     const categorize = (names) => names
       .filter(n => client.commands.has(n))
       .map(n => client.commands.get(n))
-      .map(c => `\`${config.prefix}${c.name}\` — ${c.description}`)
+      .map(c => `<@${client.user.id}> \`${c.name}\` — ${c.description}`)
       .join('\n') || 'None';
 
     const embed = new EmbedBuilder()
       .setColor(config.embedColor)
       .setTitle('SYS-F1ex — Commands')
-      .setDescription(`Use \`${config.prefix}help <command>\` for more info.\nSlash commands (/) are also available for most features.`)
+      .setDescription(`Use slash commands (/) or mention me before a command, like <@${client.user.id}> help. Commands sent with only a text prefix require the Message Content Intent.`)
       .addFields(
         { name: '🛡️ Moderation', value: categorize(moderation) },
         { name: '👋 Community', value: categorize(community) },

@@ -35,7 +35,9 @@ module.exports = {
         await command.slashExecute(interaction, client);
       } catch (error) {
         console.error('Slash command error [' + interaction.commandName + ']:', error);
-        var reply = { embeds: [errorEmbed('Error', 'An error occurred while executing this command.')], ephemeral: true };
+        var reply = interaction.commandName === 'automod'
+          ? { embeds: [errorEmbed('AutoMod Sync Failed', 'The settings could not be applied to Discord AutoMod. Give the bot Manage Server permission, then try again.')], ephemeral: true }
+          : { embeds: [errorEmbed('Error', 'An error occurred while executing this command.')], ephemeral: true };
         if (interaction.replied || interaction.deferred) { await interaction.followUp(reply); } else { await interaction.reply(reply); }
       }
       return;
@@ -115,7 +117,7 @@ async function handleTicketClose(interaction, client) {
   var ticket = await Ticket.findOne({ channelId: interaction.channel.id, status: 'open' });
   if (!ticket) return interaction.reply({ content: 'This is not an open ticket.', ephemeral: true });
   var messages = await interaction.channel.messages.fetch({ limit: 100 });
-  var transcript = messages.reverse().map(function(m) { return '[' + new Date(m.createdTimestamp).toLocaleString() + '] ' + m.author.tag + ': ' + (m.content || '(no text)'); }).join('\n');
+  var transcript = messages.reverse().map(function(m) { return '[' + new Date(m.createdTimestamp).toLocaleString() + '] ' + m.author.tag + ': ' + (m.content || '(content unavailable without Message Content Intent)'); }).join('\n');
   ticket.status = 'closed'; ticket.closedBy = interaction.user.id; ticket.closedAt = new Date(); ticket.transcript = transcript;
   await ticket.save();
   var config = await getGuildConfig(interaction.guild.id);
