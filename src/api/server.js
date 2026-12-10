@@ -65,6 +65,20 @@ module.exports = function createServer(client) {
     }
   });
 
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    const mongoUnavailable = /^Mongo/.test(error?.name || '') || /MongoNetworkError|MongoServerSelectionError/.test(error?.message || '');
+    console.error('API request failed:', error);
+    if (req.path.startsWith('/api/')) {
+      return res.status(mongoUnavailable ? 503 : 500).json({
+        error: mongoUnavailable
+          ? 'Database unavailable. Check the MongoDB Atlas network access list and connection.'
+          : 'The API request failed. Check the bot logs for details.',
+      });
+    }
+    return res.status(500).send('Internal server error');
+  });
+
   const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`API server running on port ${PORT}`);
