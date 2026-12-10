@@ -24,6 +24,9 @@ const client = new Client({
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.GuildInvites,
+    ...(process.env.ENABLE_MESSAGE_CONTENT_INTENT === 'true'
+      ? [GatewayIntentBits.MessageContent]
+      : []),
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction],
 });
