@@ -5,6 +5,7 @@ const {
   ButtonStyle,
   StringSelectMenuBuilder,
   ChannelSelectMenuBuilder,
+  RoleSelectMenuBuilder,
   ChannelType,
   ModalBuilder,
   TextInputBuilder,
@@ -68,6 +69,7 @@ function buildPanelEmbed(guild, data) {
 function buildPanelButtons(hasPairs, hasChannel) {
   var row1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('rr_add_pair').setLabel('Add Role Pair').setStyle(ButtonStyle.Success).setEmoji(emojis.add),
+    new ButtonBuilder().setCustomId('rr_add_many').setLabel('Add Multiple Roles').setStyle(ButtonStyle.Success).setEmoji(emojis.role),
     new ButtonBuilder().setCustomId('rr_remove_pair').setLabel('Remove Pair').setStyle(ButtonStyle.Danger).setEmoji(emojis.remove).setDisabled(!hasPairs),
     new ButtonBuilder().setCustomId('rr_set_channel').setLabel('Set Channel').setStyle(ButtonStyle.Primary).setEmoji(emojis.channel)
   );
@@ -189,6 +191,79 @@ async function showAddModal(interaction) {
   var labelInput = new TextInputBuilder().setCustomId('rr_label_input').setLabel('Button label (optional)').setPlaceholder('Defaults to the role name if empty').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(80);
   modal.addComponents(new ActionRowBuilder().addComponents(roleInput), new ActionRowBuilder().addComponents(emojiInput), new ActionRowBuilder().addComponents(labelInput));
   await interaction.showModal(modal);
+}
+
+async function showBulkRoleSelect(interaction) {
+  var data = getSetup(interaction.user.id);
+  if (!data) return interaction.reply({ embeds: [errorEmbed('Expired', 'Setup expired. Run the command again.')], ephemeral: true });
+
+  var roleSelect = new RoleSelectMenuBuilder()
+    .setCustomId('rr_select_roles')
+    .setPlaceholder('Select all roles to add')
+    .setMinValues(2)
+    .setMaxValues(25);
+  return interaction.reply({
+    content: 'Select multiple roles. Next, enter one emoji per role in the same order.',
+    components: [new ActionRowBuilder().addComponents(roleSelect)],
+    ephemeral: true,
+  });
+}
+
+async function showBulkEmojiModal(interaction) {
+  var data = getSetup(interaction.user.id);
+  if (!data) return interaction.reply({ embeds: [errorEmbed('Expired', 'Setup expired. Run the command again.')], ephemeral: true });
+
+  data.pendingRoleIds = interaction.values;
+  saveSetup(data);
+  var modal = new ModalBuilder().setCustomId('rr_modal_bulk').setTitle('Choose an Emoji for Each Role');
+  var roleOrder = interaction.values.map(function(roleId) {
+    var role = interaction.guild.roles.cache.get(roleId);
+    return role ? role.name : roleId;
+  }).join(' → ');
+  var emojiInput = new TextInputBuilder()
+    .setCustomId('rr_bulk_emojis')
+    .setLabel('One emoji per role, in selected order')
+    .setPlaceholder(roleOrder.slice(0, 100))
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1000);
+  modal.addComponents(new ActionRowBuilder().addComponents(emojiInput));
+  await interaction.showModal(modal);
+}
+
+async function submitBulkPairs(interaction) {
+  var data = getSetup(interaction.user.id);
+  if (!data) return interaction.reply({ embeds: [errorEmbed('Expired', 'Setup expired. Run the command again.')], ephemeral: true });
+
+  var roleIds = data.pendingRoleIds || [];
+  var emojiTexts = interaction.fields.getTextInputValue('rr_bulk_emojis').split(/\r?\n/).map(function(value) { return value.trim(); }).filter(Boolean);
+  delete data.pendingRoleIds;
+  if (roleIds.length < 2 || emojiTexts.length !== roleIds.length) {
+    saveSetup(data);
+    return interaction.reply({ embeds: [errorEmbed('Emoji Count Mismatch', 'Enter exactly one emoji per selected role, each on its own line.')], ephemeral: true });
+  }
+
+  var additions = [];
+  for (var i = 0; i < roleIds.length; i++) {
+    var role = interaction.guild.roles.cache.get(roleIds[i]);
+    if (!role) return interaction.reply({ embeds: [errorEmbed('Role Not Found', 'One of the selected roles no longer exists. Please select the roles again.')], ephemeral: true });
+    if (interaction.guild.members.me && role.position >= interaction.guild.members.me.roles.highest.position) {
+      return interaction.reply({ embeds: [errorEmbed('Role Too High', 'I cannot assign **' + role.name + '**. Move my role above it, then try again.')], ephemeral: true });
+    }
+
+    var emoji = await resolveEmojiInput(emojiTexts[i], interaction);
+    if (!emoji) return interaction.reply({ embeds: [errorEmbed('Invalid Emoji', 'Could not resolve **' + emojiTexts[i] + '**. Use a Unicode emoji or a custom emoji.')], ephemeral: true });
+    var emojiStr = emojiToString(emoji);
+    if (data.pairs.some(function(pair) { return pair.roleId === role.id || (pair.emojiStr || pair.emoji) === emojiStr; }) || additions.some(function(pair) { return pair.roleId === role.id || pair.emojiStr === emojiStr; })) {
+      return interaction.reply({ embeds: [errorEmbed('Duplicate', 'Each selected role and emoji must be unique. No roles were added.')], ephemeral: true });
+    }
+    additions.push({ roleId: role.id, roleName: role.name, label: '', emoji: emoji, emojiStr: emojiStr });
+  }
+
+  data.pairs.push.apply(data.pairs, additions);
+  saveSetup(data);
+  await interaction.reply({ embeds: [successEmbed('Roles Added', emojis.check + ' Added **' + additions.length + '** role pairs.')], ephemeral: true });
+  await editPanelMessage(interaction);
 }
 
 async function resolveEmojiInput(text, interaction) {
@@ -444,6 +519,7 @@ async function handleInteraction(interaction) {
 
   if (id.startsWith('rr_toggle_')) return handleToggle(interaction);
   if (id === 'rr_add_pair') return showAddModal(interaction);
+  if (id === 'rr_add_many') return showBulkRoleSelect(interaction);
   if (id === 'rr_remove_pair') return showRemoveSelect(interaction);
   if (id === 'rr_set_channel') return showChannelSelect(interaction);
   if (id === 'rr_set_message') return showMessageModal(interaction);
@@ -451,8 +527,10 @@ async function handleInteraction(interaction) {
   if (id === 'rr_send') return sendPanel(interaction);
   if (id === 'rr_cancel') return cancelSetup(interaction);
   if (interaction.isStringSelectMenu && interaction.isStringSelectMenu() && id === 'rr_select_remove') return removePairs(interaction);
+  if (interaction.isRoleSelectMenu && interaction.isRoleSelectMenu() && id === 'rr_select_roles') return showBulkEmojiModal(interaction);
   if (interaction.isChannelSelectMenu && interaction.isChannelSelectMenu() && id === 'rr_channel_select') return setChannel(interaction);
   if (interaction.isModalSubmit && interaction.isModalSubmit() && id === 'rr_modal_add') return submitPair(interaction);
+  if (interaction.isModalSubmit && interaction.isModalSubmit() && id === 'rr_modal_bulk') return submitBulkPairs(interaction);
   if (interaction.isModalSubmit && interaction.isModalSubmit() && id === 'rr_modal_message') return submitMessage(interaction);
   if (interaction.isModalSubmit && interaction.isModalSubmit() && id === 'rr_modal_image') return submitImage(interaction);
 }
